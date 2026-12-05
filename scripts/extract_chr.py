@@ -42,7 +42,9 @@ gfx_list = [
     GfxEntry(0x6,0xB4C0, 0x400, "common_chr/font", ["mzm", "cns"]),
 ]
 
-gfx_folder_list = {
+MZM_GFX_FOLDER = Path("baserom/gfx")
+
+mzm_gfx_folder_list = {
     "GFX_Samus": ["common_chr/samus", 0x7B0, "common_chr/items"],
     "GFX_EndingSprites": ["ending/sprite_tiles"],
     "GFX_TheEndFont": ["ending/end_font_mzm"],
@@ -71,7 +73,7 @@ gfx_folder_list = {
 }
 
 
-def extract_target(target_path, path_type):
+def extract_target(target_path: str | Path, path_type: str) -> None:
     target_path = Path(target_path)
     try:
         with open(target_path, "rb") as f:
@@ -130,15 +132,15 @@ def decomp_lz_bios(src: bytes, idx: int) -> tuple[bytes, int]:
             cflag <<= 1
 
 
-def extract_from_mzm_gfx_folder():
-    if Path("baserom/gfx").exists():
-        for mzm_gfx, gfx_l in gfx_folder_list.items():
-            mzm_gfx_comp_path = Path(f"baserom/gfx/{mzm_gfx}.nes.lz")
+def extract_from_mzm_gfx_folder() -> None:
+    if MZM_GFX_FOLDER.exists():
+        for mzm_gfx, gfx_l in mzm_gfx_folder_list.items():
+            mzm_gfx_comp_path = MZM_GFX_FOLDER / f"{mzm_gfx}.nes.lz"
             try:
                 with open(mzm_gfx_comp_path, "rb") as f:
                     mzm_gfx_comp_data = f.read()
             except FileNotFoundError:
-                print(f"{__name__}: warning, mzm gfx folder entry not found: {target_path}")
+                print(f"{__name__}: warning, mzm gfx folder entry not found: {mzm_gfx_comp_path}")
                 continue
             mzm_gfx_decomp_data, _ = decomp_lz_bios(mzm_gfx_comp_data, 0)
             
@@ -155,7 +157,7 @@ def extract_from_mzm_gfx_folder():
                 except FileExistsError:
                     pass
     else:
-        print(f"{__name__}: warning, mzm gfx folder not found: baserom/gfx")
+        print(f"{__name__}: warning, mzm gfx folder not found: {MZM_GFX_FOLDER}")
     
     # special case for GFX_TourianFont, it is already in M1_NES_MZM
     target_path = Path("baserom/M1_NES_MZM.nes")
@@ -165,7 +167,7 @@ def extract_from_mzm_gfx_folder():
             target_bytes = f.read()
         if (len(target_bytes) & 0xFF) == 0x10:
             target_bytes = target_bytes[0x10:]
-        gfx = [gfx for gfx in gfx_list if "tourian/font_chr" in str(gfx.path[path_type])][0]
+        gfx = [gfx for gfx in gfx_list if str(Path("tourian/font_chr")) in str(gfx.path[path_type])][0]
         try:
             with open(gfx.path[path_type], "xb") as f:
                 f.write(target_bytes[gfx.rom_address:gfx.rom_address+gfx.size])
@@ -175,7 +177,7 @@ def extract_from_mzm_gfx_folder():
         print(f"{__name__}: warning, target baserom not found: {target_path}")
 
 
-def extract():
+def extract() -> None:
     extract_target("baserom/M1_NES_NTSC.nes", "")
     extract_target("baserom/M1_NES_PAL.nes", "")
     extract_from_mzm_gfx_folder()
@@ -183,7 +185,7 @@ def extract():
     extract_target("baserom/M1_NES_CNS.nes", "cns")
 
 
-def clean():
+def clean() -> None:
     for gfx in gfx_list:
         for path in gfx.path.values():
             if os.path.exists(path):
