@@ -371,8 +371,8 @@ Temp00_VRAMStructPtr   = $00
 
 ; bank switching
 Temp00_Bank            = $00
-Temp0A_BankInitPtr     = $0A
-; Temp0A_BankInitPtr+1   = $0B
+Temp0A_AreaBankInitPtr = $0A
+; Temp0A_AreaBankInitPtr+1 = $0B
 
 ; GFXInfo
 ;Temp00_Bank            = $00
@@ -504,7 +504,7 @@ NextRoutine            db   ;$20     ;Stores next routine to jump to after WaitT
 SpareMem21             dw   ;$21
 
 CurrentBank            db   ;$23     ;0 thru 7. current memory page in lower memory block.
-BankSwitchPending      db   ;$24     ;Switch memory page. Page # = BankSwitchPending - 1.
+AreaBankSwitchPending  db   ;$24     ;Switch memory page. Page # = AreaBankSwitchPending - 1.
 MMC1CTRL_ZP            db   ;$25     ;Stores bits to be loaded into MMC1 Register 0.
 
 SpareMem26             dw   ;$26

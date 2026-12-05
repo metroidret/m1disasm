@@ -188,8 +188,8 @@ Startup: ; 07:C01A
     sta RandomNumber2
 
     iny ;Y = 1
-    sty BankSwitchPending               ;Prepare to switch page 0 into lower PRGROM.
-    jsr CheckBankSwitch                 ;($C4DE)
+    sty AreaBankSwitchPending               ;Prepare to switch page 0 into lower PRGROM.
+    jsr CheckAreaBankSwitch                 ;($C4DE)
     bne MainLoop@loop_waitNMIEnd ;Branch always
 
 ;-----------------------------------------[ Main loop ]----------------------------------------------
@@ -198,7 +198,7 @@ Startup: ; 07:C01A
 
 MainLoop: ; 07:C0BC
     ;($C4DE)Check to see if memory page needs to be switched.
-    jsr CheckBankSwitch
+    jsr CheckAreaBankSwitch
     ;($C266)Update Timers 1, 2 and 3.
     jsr UpdateTimer
     ;($C114)Go to main routine for updating game.
@@ -1126,7 +1126,7 @@ ScreenOff: ; 07:C439
     and #~(PPUMASK_BG_ON | PPUMASK_OBJ_ON)
     ; fallthrough
 
-WriteAndWait: ; 07:C43D
+WritePPUMaskAndWaitNMIPass: ; 07:C43D
     ;Update value to be loaded into PPU control register.
     sta PPUMASK_ZP
 
@@ -1143,7 +1143,7 @@ ScreenOn: ; 07:C447
     ;BG & SPR visibility = on
     lda PPUMASK_ZP
     ora #PPUMASK_SHOW8BG | PPUMASK_SHOW8OBJ | PPUMASK_BG_ON | PPUMASK_OBJ_ON
-    bne WriteAndWait ;Branch always
+    bne WritePPUMaskAndWaitNMIPass ;Branch always
 
 ;Update the actual PPU control registers.
 
@@ -1156,9 +1156,11 @@ WritePPUCtrl: ; 07:C44D
     lda MirrorCntrl
     ;($C4D9)Setup vertical or horizontal mirroring.
     jsr PrepPPUMirror
+    ; fallthrough
 
-ExitSub: ; 07:C45C
-    rts                             ;Exit subroutines.
+RTS: ; 07:C45C
+    ;Exit subroutines.
+    rts
 
 ;Turn off both screen and NMI.
 
@@ -1166,7 +1168,7 @@ ScreenNmiOff: ; 07:C45D
     ;BG & SPR visibility = off
     lda PPUMASK_ZP
     and #~(PPUMASK_BG_ON | PPUMASK_OBJ_ON)
-    jsr WriteAndWait                ;($C43D)Wait for end of NMI.
+    jsr WritePPUMaskAndWaitNMIPass                ;($C43D)Wait for end of NMI.
 
     ;Prepare to turn off NMI in PPU.
     lda PPUCTRL_ZP
@@ -1187,7 +1189,7 @@ ScreenNmiOff: ; 07:C45D
     ;Turn sprites and screen on.
     lda PPUMASK_ZP
     ora #PPUMASK_OBJ_ON | PPUMASK_BG_ON | PPUMASK_SHOW8OBJ | PPUMASK_SHOW8BG
-    bne WriteAndWait ;Branch always.
+    bne WritePPUMaskAndWaitNMIPass ;Branch always.
 
 VBOffAndHorzWrite: ; 07:C47D
     lda PPUCTRL_ZP
@@ -1288,24 +1290,24 @@ PrepPPUMirror: ; 07:C4D9
 ;-----------------------------[ Switch bank and init bank routines ]---------------------------------
 
 ;This is how the bank switching works... Every frame, the routine below
-;is executed. First, it checks the value of BankSwitchPending. If it is zero,
+;is executed. First, it checks the value of AreaBankSwitchPending. If it is zero,
 ;the routine will simply exit. If it is non-zero, it means that a bank
-;switch has been issued, and must be performed. BankSwitchPending then contains
+;switch has been issued, and must be performed. AreaBankSwitchPending then contains
 ;the bank to switch to, plus one.
 
-CheckBankSwitch: ; 07:C4DE
+CheckAreaBankSwitch: ; 07:C4DE
     ;Exit if zero(no bank switch issued). else Y contains bank#+1.
-    ldy BankSwitchPending
+    ldy AreaBankSwitchPending
     beq MMCWritePrgBank@RTS
     ;($C4E8)Perform bank switch.
-    jsr CheckBankSwitch_OK
+    jsr @switch
     ;($C510)Initialize bank switch data.
-    jmp GoBankInit
+    jmp GoAreaBankInit
 
-CheckBankSwitch_OK: ; 07:C4E8
-    ; clear BankSwitchPending (so that the bank switch won't be performed every succeeding frame too).
+@switch: ; 07:C4E8
+    ; clear AreaBankSwitchPending (so that the bank switch won't be performed every succeeding frame too).
     lda #$00
-    sta BankSwitchPending
+    sta AreaBankSwitchPending
     ;Y now contains the bank to switch to.
     dey
     sty CurrentBank
@@ -1342,38 +1344,38 @@ MMCWritePrgBank: ; 07:C4FA
     lsr
     sta MMC1PRG
     ;Restore A with current bank number before exiting.
-    lda $00
+    lda Temp00_Bank
 @RTS: ; 07:C50F
     rts
 
 ;Calls the proper routine according to the bank number in A.
 
-GoBankInit: ; 07:C510
+GoAreaBankInit: ; 07:C510
     ;*2 For proper table offset below.
     asl
     tay
     ;Load appropriate subroutine address into $0A and $0B.
-    lda BankInitTable,y
-    sta Temp0A_BankInitPtr
-    lda BankInitTable+1,y
-    sta Temp0A_BankInitPtr+1
+    lda AreaBankInitTable,y
+    sta Temp0A_AreaBankInitPtr
+    lda AreaBankInitTable+1,y
+    sta Temp0A_AreaBankInitPtr+1
     ;Jump to appropriate initialization routine.
-    jmp (Temp0A_BankInitPtr)
+    jmp (Temp0A_AreaBankInitPtr)
 
-    BankInitTable: ; 07:C51F
-        .word InitBank0                 ;($C531)Initialize bank 0.
-        .word InitBank1                 ;($C552)Initialize bank 1.
-        .word InitBank2                 ;($C583)Initialize bank 2.
-        .word InitBank3                 ;($C590)Initialize bank 3.
-        .word InitBank4                 ;($C5B6)Initialize bank 4.
-        .word InitBank5                 ;($C5C3)Initialize bank 5.
-        .word ExitSub                   ;($C45C)Rts
-        .word ExitSub                   ;($C45C)Rts
-        .word ExitSub                   ;($C45C)Rts
+    AreaBankInitTable: ; 07:C51F
+        .word InitAreaBank0         ;($C531)Initialize bank 0.
+        .word InitAreaBank1         ;($C552)Initialize bank 1.
+        .word InitAreaBank2         ;($C583)Initialize bank 2.
+        .word InitAreaBank3         ;($C590)Initialize bank 3.
+        .word InitAreaBank4         ;($C5B6)Initialize bank 4.
+        .word InitAreaBank5         ;($C5C3)Initialize bank 5.
+        .word RTS                   ;($C45C)Rts
+        .word RTS                   ;($C45C)Rts
+        .word RTS                   ;($C45C)Rts
 
 ;Title screen memory page.
 
-InitBank0: ; 07:C531
+InitAreaBank0: ; 07:C531
     ldy #$00                        ;
     sty GamePaused                  ;Ensure game is not paused.
     iny                             ;Y=1.
@@ -1384,26 +1386,28 @@ InitBank0: ; 07:C531
 
     ;Loads sprite info for stars into RAM $6E00 thru 6E9F.
     ldy #$A0
-    LC543: ; 07:C543
+    @loop: ; 07:C543
         lda IntroStarsData-1,y
         sta IntroStarSprite-1,y
         dey
-        bne LC543
+        bne @loop
 
-    jsr InitTitleGFX                ;($C5D7)Load title GFX.
-    jmp NMIOn                       ;($C487)Turn on VBlank interrupts.
+    ;Load title GFX.
+    jsr InitTitleGFX
+    ;Turn on VBlank interrupts.
+    jmp NMIOn
 
 ;Brinstar memory page.
-InitBank1: ; 07:C552
+InitAreaBank1: ; 07:C552
     ;GameMode = play.
     lda #$00
     sta GameMode
-    ;($C45D)Disable screen and Vblank.
+    ;Disable screen and Vblank.
     jsr ScreenNmiOff
     ;Is game engine running? if so, branch.-->
     lda MainRoutine
     cmp #_id_GameEngine
-    beq LC56D
+    beq @endIf_A
         ;Else do some housekeeping first.
         lda #$00 ;_id_AreaInit
         ;Run InitArea routine next.
@@ -1412,17 +1416,17 @@ InitBank1: ; 07:C552
         sta InArea
         ;Make sure game is not paused.
         sta GamePaused
-        ;($C1D4)Clear game engine memory addresses.
+        ;Clear game engine memory addresses.
         jsr ClearRAM_33_DF
-        ;($C578)Clear Samus' stats memory addresses.
+        ;Clear Samus' stats memory addresses.
         jsr ClearSamusStats
-    LC56D: ; 07:C56D
-    ;($C4EF)Load Brinstar memory page into lower 16Kb memory.
+    @endIf_A: ; 07:C56D
+    ; (BUG! useless bank switch, InitBrinstarGFX overwrites it)
     ldy #$00
     jsr BankSwitch
-    ;($C604)Load Brinstar GFX.
+    ;Load Brinstar GFX.
     jsr InitBrinstarGFX
-    ;($C487)Turn on VBlank interrupts.
+    ;Turn on VBlank interrupts.
     jmp NMIOn
 
 ClearSamusStats: ; 07:C578
@@ -1438,26 +1442,35 @@ ClearSamusStats: ; 07:C578
     rts
 
 ;Norfair memory page.
-InitBank2: ; 07:C583
-    lda #$00                        ;GameMode = play.
-    sta GameMode                    ;
-    jsr ScreenNmiOff                ;($C45D)Disable screen and Vblank.
-    jsr InitNorfairGFX              ;($C622)Load Norfair GFX.
-    jmp NMIOn                       ;($C487)Turn on VBlank interrupts.
+InitAreaBank2: ; 07:C583
+    ;GameMode = play.
+    lda #$00
+    sta GameMode
+    ;($C45D)Disable screen and Vblank.
+    jsr ScreenNmiOff
+    ;($C622)Load Norfair GFX.
+    jsr InitNorfairGFX
+    ;($C487)Turn on VBlank interrupts.
+    jmp NMIOn
 
 ;Tourian memory page.
-InitBank3: ; 07:C590
-    lda #$00                        ;GameMode = play.
-    sta GameMode                    ;
-    jsr ScreenNmiOff                ;($C45D)Disable screen and Vblank.
-    ldy #$0D                        ;
-    LC599: ; 07:C599
-        lda MetroidData,y               ;Load info from table below into-->
-        sta MetroidRepelSpeed,y                     ;$77F0 thru $77FD.
-        dey                             ;
-        bpl LC599                       ;
-    jsr InitTourianGFX              ;($C645)Load Tourian GFX.
-    jmp NMIOn                       ;($C487)Turn on VBlank interrupts.
+InitAreaBank3: ; 07:C590
+    ;GameMode = play.
+    lda #$00
+    sta GameMode
+    ;($C45D)Disable screen and Vblank.
+    jsr ScreenNmiOff
+    ;Load info from table below into $77F0 thru $77FD.
+    ldy #$0D
+    @loop: ; 07:C599
+        lda MetroidData,y
+        sta MetroidRepelSpeed,y
+        dey
+        bpl @loop
+    ;($C645)Load Tourian GFX.
+    jsr InitTourianGFX
+    ;($C487)Turn on VBlank interrupts.
+    jmp NMIOn
 
 ;Table used by above subroutine and loads the initial data used to describe
 ;metroid's behavior in the Tourian section of the game.
@@ -1469,7 +1482,7 @@ MetroidData: ; 07:C5A8
     .byte $00, $00, $00, $00, $00, $00 ; MetroidLatch0400-0450
 
 ;Kraid memory page.
-InitBank4: ; 07:C5B6
+InitAreaBank4: ; 07:C5B6
     lda #$00                        ;GameMode = play.
     sta GameMode                    ;
     jsr ScreenNmiOff                ;($C45D)Disable screen and Vblank.
@@ -1477,7 +1490,7 @@ InitBank4: ; 07:C5B6
     jmp NMIOn                       ;($C487)Turn on VBlank interrupts.
 
 ;Ridley memory page.
-InitBank5: ; 07:C5C3
+InitAreaBank5: ; 07:C5C3
     lda #$00                        ;GameMode = play.
     sta GameMode                    ;
     jsr ScreenNmiOff                ;($C45D)Disable screen and Vblank.
@@ -1748,26 +1761,27 @@ GFXInfo: ; 07:C6E0
 LoadGFX: ; 07:C7AB
     ; Set a to (7 * y + 6), offset pointing to the last byte of the GFXInfo entry.
     lda #$FF
-    LC7AD: ; 07:C7AD
+    @loop_A: ; 07:C7AD
         clc
         adc #$07
         dey
-        bpl LC7AD
+        bpl @loop_A
     ;Transfer offset into table to Y.
     tay
 
     ;Copy entries from GFXInfo to $00-$06.
     ldx #$06
-    LC7B6: ; 07:C7B6
+    @loop_B: ; 07:C7B6
         lda GFXInfo,y
         sta Temp00_Bank,x
         dey
         dex
-        bpl LC7B6
+        bpl @loop_B
 
     ;Switch to ROM bank containing the GFX data.
     ldy Temp00_Bank
     jsr BankSwitch
+
 
     ;Set the PPU to increment by 1.
     lda PPUCTRL_ZP
@@ -1836,7 +1850,7 @@ AreaInit: ; 07:C801
     sta ABStatus                    ;Appears to never be accessed.
     jsr EraseAllSprites             ;($C1A3)Clear all sprite info.
     lda #$10                        ;Prepare to load Brinstar memory page.
-    jsr IsEngineRunning             ;($CA18)Check to see if ok to switch lower memory page.
+    jsr SetAreaBankIfGameEngine             ;($CA18)Check to see if ok to switch lower memory page.
 
 ;------------------------------------------[ MoreInit ]---------------------------------------------
 
@@ -2129,7 +2143,7 @@ PrepareGameOver: ; 07:C9A6
     sta TitleRoutine
     ;Prepare to switch to title memory page.
     lda #$00+1
-    sta BankSwitchPending
+    sta AreaBankSwitchPending
     ;($C439)Turn screen off.
     jmp ScreenOff
 
@@ -2173,7 +2187,7 @@ GoPassword: ; 07:C9C4
     sta TitleRoutine
     ;Prepare to switch to intro memory page.
     lda #$00+1
-    sta BankSwitchPending
+    sta AreaBankSwitchPending
     ;Silence music.
     lda SFXNoiseInitFlags
     ora #sfxNoise_SilenceMusic
@@ -2244,34 +2258,35 @@ SamusFadeInTimeTbl: ; 07:CA13
 
 ;---------------------------------[ Check if game engine running ]-----------------------------------
 
-IsEngineRunning: ; 07:CA18
+SetAreaBankIfGameEngine: ; 07:CA18
     ;If Samus is fading in or the wait timer is active, return from routine.
     ldy MainRoutine
     cpy #_id_IncrementRoutine.b
     beq @RTS
-    ;Is game engine running? If yes, branch to SwitchBank.
+    ;Is game engine running? If yes, branch to @AreaBankSwitch.
     cpy #_id_GameEngine.b
-    beq SwitchBank
+    beq @AreaBankSwitch
 @RTS: ; 07:CA22
     ;Exit if can't switch bank.
     rts
 
-;-----------------------------------------[ Switch bank ]--------------------------------------------
-
 ;Switch to appropriate area bank
-
-SwitchBank: ; 07:CA23
-    sta InArea                      ;Save current area Samus is in.
-    and #$0F                        ;
-    tay                             ;Use 4 LSB to load switch pending offset from BankTable table.
-    lda BankTable,y                 ;Base is $CA30.
-    sta BankSwitchPending               ;Store switch data.
-    jmp CheckBankSwitch                 ;($C4DE)Switch lower 16KB to appropriate memory page.
+@AreaBankSwitch: ; 07:CA23
+    ;Save current area Samus is in.
+    sta InArea
+    and #$0F
+    ;Use 4 LSB to load switch pending offset from InAreaToBankTable table.
+    tay
+    lda InAreaToBankTable,y
+    ;Store switch data.
+    sta AreaBankSwitchPending
+    ;($C4DE)Switch lower 16KB to appropriate memory page.
+    jmp CheckAreaBankSwitch
 
 ;Table used by above subroutine.
 ;Each value is the area bank number plus one.
 
-BankTable: ; 07:CA30
+InAreaToBankTable: ; 07:CA30
     .byte $01+1                       ;Brinstar.
     .byte $02+1                       ;Norfair.
     .byte $04+1                       ;Kraid hideout.
@@ -2794,7 +2809,7 @@ LCC5B: ; 07:CC5B
     bcs RTS_CC9X
     ;Select routine below.
     jsr JumpEngine
-        .word ExitSub                   ;($C45C)Rts.
+        .word RTS                   ;($C45C)Rts.
         .word SetSamusRun               ;($CC98)Samus is running.
         .word SetSamusJump              ;($CFC3)Samus is jumping.
         .word SetSamusRoll              ;($D0B5)Samus is in a ball.
@@ -3789,14 +3804,14 @@ SamusPntUp: ; 07:D198
     jsr JumpEngine
         .word SetSamusStand
         .word SetSamusRun
-        .word ExitSub       ;($C45C)rts
+        .word RTS       ;($C45C)rts
         .word SetSamusRoll
-        .word ExitSub       ;($C45C)rts
-        .word ExitSub       ;($C45C)rts
+        .word RTS       ;($C45C)rts
+        .word RTS       ;($C45C)rts
         .word SetSamusJumpPntUp
-        .word ExitSub       ;($C45C)rts
-        .word ExitSub       ;($C45C)rts
-        .word ExitSub       ;($C45C)rts
+        .word RTS       ;($C45C)rts
+        .word RTS       ;($C45C)rts
+        .word RTS       ;($C45C)rts
 
 ; Table used by above subroutine
 @statusTable: ; 07:D1EB
@@ -4282,7 +4297,7 @@ DoOneSamusProjectile: ; 07:D4CB
     stx PageIndex
     lda Objects.0.status,x
     jsr JumpEngine
-        .word ExitSub     ;($C45C) rts
+        .word RTS     ;($C45C) rts
         .word UpdateBullet          ; regular beam
         .word UpdateWaveBullet      ; wave beam
         .word UpdateIceBullet       ; ice beam
@@ -4808,7 +4823,7 @@ UpdateElevator: ; 07:D7B3
     stx PageIndex
     lda Elevator.status - (Elevator - Objects),x
     jsr JumpEngine ; Pointer table to elevator handlers
-        .word ExitSub       ;($C45C) rts
+        .word RTS       ;($C45C) rts
         .word ElevatorIdle
         .word ElevatorScrollXToCenter
         .word ElevatorMove
@@ -4991,7 +5006,7 @@ ElevatorD8BF: ; 07:D8BF
         sty RoomPtr
         ; switch to bank 0
         iny
-        sty BankSwitchPending
+        sty AreaBankSwitchPending
         ; ending
         lda #_id_EndGame.b
         sta TitleRoutine
@@ -5015,7 +5030,7 @@ ElevatorD8BF: ; 07:D8BF
     ; destination area is now in the low nybble of y
     ; load destination area bank
     ora #$10
-    jsr IsEngineRunning
+    jsr SetAreaBankIfGameEngine
     ; toggle palette
     lda PaletteToggle
     eor #(_id_Palette00+1)~(_id_Palette05+1).b
@@ -8674,9 +8689,9 @@ AttribTableWrite: ; 07:EA13
     and #$0F                        ;Determine what row of PPU attribute table data, if any,-->
     inc RoomNumber                  ;to load from RoomRAM into PPU.
     jsr JumpEngine               ;Determine when to write to the PPU attribute table.
-        .word ExitSub                   ;($C45C)Rts.
+        .word RTS                   ;($C45C)Rts.
         .word WritePPUAttribTbl         ;($E5E2)Write first row of PPU attrib data.
-        .word ExitSub                   ;($C45C)Rts.
+        .word RTS                   ;($C45C)Rts.
         .word WritePPUAttribTbl         ;($E5E2)Write second row of PPU attrib data.
         .word RoomFinished              ;($EA26)Finished writing attribute table data.
 
@@ -8863,12 +8878,12 @@ EnemyLoop: ; 07:EAD4
     ;Discard upper four bits of data.
     and #$0F
     jsr JumpEngine               ;Jump to proper enemy/door handling routine.
-        .word ExitSub                   ;($C45C)Rts.
+        .word RTS                   ;($C45C)Rts.
         .word LoadEnemy                 ;($EB06)Room enemies.
         .word LoadDoor                  ;($EB8C)Room doors.
-        .word ExitSub                   ;($C45C)Rts.
+        .word RTS                   ;($C45C)Rts.
         .word LoadElevator              ;($EC04)Elevator.
-        .word ExitSub                   ;($C45C)Rts.
+        .word RTS                   ;($C45C)Rts.
         .word LoadStatues               ;($EC2F)Kraid & Ridley statues.
         .word LoadPipeBugHole           ;($EC57)Regenerating enemies(such as Zeb).
 
@@ -9498,7 +9513,7 @@ ChooseSpawningRoutine: ; 07:EDD6
     lda (Temp00_SpecItmsTblPtr),y                     ;Object type
     and #$0F                        ;Object handling routine index stored in 4 LSBs.
     jsr JumpEngine               ;($C27C)Load proper handling routine from table below.
-        .word ExitSub               ;($C45C)rts.
+        .word RTS               ;($C45C)rts.
         .word SpawnMapEnemy         ;($EDF8)Enemies, used by some squeepts.
         .word SpawnPowerUp          ;($EDFE)Power-ups.
         .word SpawnMellows          ;($EE63)Mellows, Mellas and Memus.
@@ -10686,7 +10701,7 @@ UpdateEnemy: ; 07:F351
     cmp #enemyStatus_Hurt+1
     bcs @invalidStatus
     jsr JumpEngine
-        .word ExitSub ; 00 ($C45C) rts
+        .word RTS ; 00 ($C45C) rts
         .word UpdateEnemy_Resting ; 01 Resting (Offscreen or Inactive)
         .word UpdateEnemy_Active ; 02 Active
         .word UpdateEnemy_Explode ; 03 Exploding ?
@@ -11894,10 +11909,10 @@ UpdateEnProjectile: ; 07:F949
     lda EnsExtra.0.status,x
     beq @RTS
     jsr JumpEngine
-        .word ExitSub     ;($C45C) rts
+        .word RTS     ;($C45C) rts
         .word UpdateEnProjectile_Resting
         .word UpdateEnProjectile_Active       ; spit dragon's projectile
-        .word ExitSub     ;($C45C) rts
+        .word RTS     ;($C45C) rts
         .word UpdateEnProjectile_Frozen
         .word UpdateEnProjectile_Pickup
 
@@ -12483,7 +12498,7 @@ RemoveMellowHandlerEnemy: ; 07:FC95
 UpdateMellow: ; 07:FC98
     lda Mellows.0.status,x
     jsr JumpEngine
-        .word ExitSub       ;($C45C) rts
+        .word RTS       ;($C45C) rts
         .word UpdateMellow_Resting
         .word UpdateMellow_Active
         .word UpdateMellow_Explode
@@ -12842,7 +12857,7 @@ UpdateTileBlast: ; 07:FE27
     lda TileBlasts.0.routine,x
     beq SetTileAnim@RTS
     jsr JumpEngine
-        .word ExitSub       ;($C45C) rts, never chosen because of the beq RTS above
+        .word RTS       ;($C45C) rts, never chosen because of the beq RTS above
         .word UpdateTileBlast_Init
         .word UpdateTileBlast_Animating ; spawning
         .word UpdateTileBlast_WaitToRespawn

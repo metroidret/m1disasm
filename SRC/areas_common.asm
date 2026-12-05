@@ -1427,7 +1427,7 @@ UpdateDoor: ; $8B87
     stx PageIndex
     lda Objects.0.status,x
     jsr JumpEngine
-        .word ExitSub                   ; no door
+        .word RTS                   ; no door
         .word UpdateDoor_Init           ; init
         .word UpdateDoor_Closed         ; closed
         .word UpdateDoor_Open           ; open

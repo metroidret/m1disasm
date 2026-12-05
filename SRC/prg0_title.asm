@@ -2753,8 +2753,8 @@ InitializeGame: ; 00:92D4
     and #$0F
     tay
     ;Change to proper memory page.
-    lda BankTable,y
-    sta BankSwitchPending
+    lda InAreaToBankTable,y
+    sta AreaBankSwitchPending
 RTS_9324: ; 00:9324
     rts
 
@@ -2789,7 +2789,7 @@ InitializeStats: ; 00:932B
     sta JustInBailey
     ;Prepare to switch to Brinstar memory page.
     lda #$01+1
-    sta BankSwitchPending
+    sta AreaBankSwitchPending
     rts
 
 DisplayPassword: ; 00:9359
@@ -3737,7 +3737,7 @@ EndGame: ; 00:9AA7
         .word EndFadeOut                ;($9BCD)Fade out Samus in ending.
         .word RollCredits               ;($9BFC)Rolls ending credits.
         .word Restart                   ;($9A39)Starts at beginning after game completed.
-        .word ExitSub                   ;($C45C)Rts.
+        .word RTS                   ;($C45C)Rts.
 
 LoadEndGFX: ; 00:9AD5
     jsr ClearAll                    ;($909F)Turn off screen, erase sprites and nametables.
