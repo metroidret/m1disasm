@@ -144,7 +144,7 @@ KraidUpdateProjectile_{AREA}:
     lda #enemyStatus_NoEnemy ; #$00
     sta EnsExtra.0.status,x
     sta Ens.0.specialAttribs,x
-    jsr CommonJump_0E
+    jsr CommonJump_InitEnemy_EB6E
 
 @resting:
     ; initialize projectile

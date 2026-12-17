@@ -156,7 +156,7 @@ RidleyTryToLaunchFireball_FoundEnemySlot_{AREA}: ; 05:9AAA
     sta EnsExtra.0.status,x
     ; set fireball's position to its initial position
     jsr LoadEnemyPositionFromTemp__{AREA}
-    jmp CommonJump_0E
+    jmp CommonJump_InitEnemy_EB6E
 
 RidleyFireballOffsetX_{AREA}: ; 05:9ADF
     .byte $08, -$08

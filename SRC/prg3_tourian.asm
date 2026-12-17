@@ -1925,7 +1925,7 @@ UpdateAllRinkaSpawners: ; 03:A15E
     lda #$00
     sta Ens.0.specialAttribs,x
     sta Ens.0.isHit,x
-    jsr CommonJump_0E
+    jsr CommonJump_InitEnemy_EB6E
     ; set rinka frame to nothing (it will fade into view)
     lda #_id_FrameNone
     sta EnsExtra.0.animFrame,x

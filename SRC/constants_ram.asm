@@ -457,8 +457,8 @@ Temp06_PaletteIndex    = $06
 Temp0A_EnProjectileMovementPtr = $0A
 ; Temp0A_EnProjectileMovementPtr+1 = $0B
 
-; DrawRoomObject
-Temp0E_RoomObjectPosition = $0E
+; DrawRoomStruct
+Temp0E_RoomStructPosition = $0E
 
 ; BitScan
 Temp0E_TempX           = $0E

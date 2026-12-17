@@ -31,7 +31,7 @@ CommonJump_CrawlerAIRoutine_ShouldCrawlerMove: ; $8009
     jmp CrawlerAIRoutine_ShouldCrawlerMove
 
 CommonJump_UpdateEnemyAnim: ; $800C
-    jmp UpdateEnemyAnim             ;($E094)
+    jmp UpdateEnemyAnim
 
 CommonJump_InitEnAnimIndex: ; $800F
     jmp InitEnAnimIndex
@@ -58,13 +58,13 @@ CommonJump_SpawnEnProjectile: ; $8021
     jmp SpawnEnProjectile
 
 CommonJump_JumpEngine: ; $8024
-    jmp JumpEngine               ;($C27C)
+    jmp JumpEngine
 
 CommonJump_ApplySpeedToPosition: ; $8027
     jmp ApplySpeedToPosition
 
-CommonJump_0E: ; $802A
-    jmp LEB6E
+CommonJump_InitEnemy_EB6E: ; $802A
+    jmp InitEnemy_EB6E
 
 CommonJump_EnemyGetDeltaY: ; $802D
     jmp EnemyGetDeltaY
@@ -88,10 +88,10 @@ CommonJump_DrawTileBlast: ; $803F
     jmp DrawTileBlast
 
 CommonJump_SubtractHealth: ; $8042
-    jmp SubtractHealth              ;($CE92)
+    jmp SubtractHealth
 
 CommonJump_Base10Subtract: ; $8045
-    jmp Base10Subtract              ;($C3FB)
+    jmp Base10Subtract
 
 
 ; Crawler jump table

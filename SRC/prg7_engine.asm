@@ -8706,52 +8706,67 @@ RoomFinished: ; 07:EA26
 ;------------------------------------------[ Setup room ]--------------------------------------------
 
 SetupRoom: ; 07:EA2B
-    lda RoomNumber                  ;Room number.
-    cmp #$FF                        ;
-    beq RoomFinished@RTS                           ;Branch to exit if room is undefined.
-    cmp #$FE                        ;
-    beq LEA5D                           ;Branch if empty place holder byte found in room data.
-    cmp #$F0                        ;
-    bcs AttribTableWrite                          ;Branch if time to write PPU attribute table data.
-    jsr DeleteOffscreenRoomSprites  ;($EC9B)Delete offscreen room sprites.
-
-    jsr ScanForItems                ;($ED98)Set up any special items.
-    lda RoomNumber                  ;Room number to load.
-    asl                             ;*2(for loading address of room pointer).
-    tay                             ;
-    lda (AreaPointers_RAM.RoomPtrTable),y            ;Low byte of 16-bit room pointer.-->
-    sta RoomPtr                     ;Base copied from $959A to $3B.
-    iny                             ;
-    lda (AreaPointers_RAM.RoomPtrTable),y            ;High byte of 16-bit room pointer.-->
-    sta RoomPtr+1                   ;Base copied from $959B to $3C.
-    ldy #$00                        ;
-    lda (RoomPtr),y                 ;First byte of room data.
-    sta RoomPalette                     ;store initial palette # to fill attrib table with.
-    lda #$01                        ;
-    jsr AddToRoomPtr                ;($EAC0)Increment room data pointer.
-    jsr SelectRoomRAM               ;($EA05)Determine where to draw room in RAM, $6000 or $6400.
-    jsr InitTables                  ;($EFF8)clear Name Table & do initial Attrib table setup.
-LEA5D: ; 07:EA5D
-    jmp DrawRoom                    ;($EAAA)Load room contents into room RAM.
+    lda RoomNumber
+    ;Branch to exit if room is undefined.
+    cmp #$FF
+    beq RoomFinished@RTS
+    ;Branch if empty place holder byte found in room data.
+    ;(BUG! this draws room without initializing the RoomPtr.
+    ; most of the time this will keep the previous RoomRAM
+    ; and apply room objects of the current room)
+    cmp #$FE
+    beq @unused
+    ;Branch if time to write PPU attribute table data.
+    cmp #$F0
+    bcs AttribTableWrite
+    ;($EC9B)Delete offscreen room sprites.
+    jsr DeleteOffscreenRoomSprites
+    ;($ED98)Set up any special items.
+    jsr ScanForItems
+    ;Room number to load.
+    ;*2(for loading address of room pointer).
+    lda RoomNumber
+    asl
+    tay
+    ;Load 16-bit room pointer.
+    lda (AreaPointers_RAM.RoomPtrTable),y            
+    sta RoomPtr
+    iny
+    lda (AreaPointers_RAM.RoomPtrTable),y
+    sta RoomPtr+1
+    ;First byte of room data.
+    ;store initial palette # to fill attrib table with.
+    ldy #$00
+    lda (RoomPtr),y
+    sta RoomPalette
+    ;($EAC0)Increment room data pointer.
+    lda #$01
+    jsr AddToRoomPtr
+    ;($EA05)Determine where to draw room in RAM, $6000 or $6400.
+    jsr SelectRoomRAM
+    ;($EFF8)clear Name Table & do initial Attrib table setup.
+    jsr InitTables
+@unused: ; 07:EA5D
+    ;($EAAA)Load room contents into room RAM.
+    jmp DrawRoom
 
 ;---------------------------------------[ Draw room object ]-----------------------------------------
 
-DrawRoomObject: ; 07:EA60
-    ;Store object position byte(%yyyyxxxx).
-    sta Temp0E_RoomObjectPosition
+DrawRoomStruct: ; 07:EA60
+    ;Store structure position byte(%yyyyxxxx).
+    sta Temp0E_RoomStructPosition
     ;Set the working pointer equal to the room pointer (start at beginning of the room).
     lda RoomRAMPtr
     sta RoomRAMWorkPtr
     lda RoomRAMPtr+1
     sta RoomRAMWorkPtr+1
 
-    ;Reload object position byte.
-    lda Temp0E_RoomObjectPosition
-    ;($C2BF)/16. Lower nibble contains object y position.
+    ;Reload structure position byte.
+    lda Temp0E_RoomStructPosition
+    ; get structure y position to X, prepare for multiply loop.
     jsr Adiv16
-    ;Transfer it to X, prepare for loop.
     tax
-    ;Skip y position calculation loop if y position=0 and does not need to be calculated.
+    ;Skip loop if y position=0.
     beq @endIf_posY
     @loop_posY: ; 07:EA72
         ;Low byte of pointer working in room RAM.
@@ -8769,20 +8784,20 @@ DrawRoomObject: ; 07:EA60
         bne @loop_posY
     @endIf_posY: ; 07:EA80
 
-    ;Reload object position byte.
-    lda Temp0E_RoomObjectPosition
-    ;Remove y position upper nibble.
+    ;Reload structure position byte.
+    lda Temp0E_RoomStructPosition
+    ;get structure x position.
     and #$0F
     ;Each x unit is 2 tiles.
     asl
     ;Add x position to room RAM work pointer.
     adc RoomRAMWorkPtr
     sta RoomRAMWorkPtr
-    ;If carry occurred, increment high byte of room RAM work pointer, else branch to draw object.
+    ;If carry occurred, increment high byte.
     bcc @endIf_posXHigh
         inc RoomRAMWorkPtr+1
     @endIf_posXHigh: ; 07:EA8D
-    ;RoomRAMWorkPtr now points to the object's starting location (upper left corner)
+    ;RoomRAMWorkPtr now points to the structure's starting location (upper left corner)
     ;on the room RAM which will eventually be loaded into a name table.
 
     ;Move to the next byte of room data which is the index into the structure pointer table.
@@ -8827,15 +8842,15 @@ DrawRoom: ; 07:EAAA
     ;Is it #$FF(end-of-room)? If so, branch to exit.
     cmp #$FF
     beq EndOfRoom
-    ;Place holder for empty room objects(not used).
+    ;Place holder for empty room structs(not used).
     cmp #$FE                        
-    beq @else_emptyRoomObject
-        ;is A=#$FD(end-of-objects)? If not, branch to draw room object.
+    beq @else_emptyRoomStruct
+        ;is A=#$FD(end-of-structs)? If not, branch to draw room object.
         cmp #$FD                        
-        bne DrawRoomObject
+        bne DrawRoomStruct
         ;Else branch to set up enemies/doors.
-        beq EndOfRoomObjects
-    @else_emptyRoomObject: ; 07:EABC
+        beq EndOfRoomStructs
+    @else_emptyRoomStruct: ; 07:EABC
         sta RoomNumber                  ;Store #$FE if room object is empty.
         lda #$01                        ;Prepare to increment RoomPtr.
         ;fallthrough
@@ -8856,7 +8871,7 @@ AddToRoomPtr: ; 07:EAC0
 
 ;----------------------------------------------------------------------------------------------------
 
-EndOfRoomObjects: ; 07:EACA
+EndOfRoomStructs: ; 07:EACA
     ;Store room pointer in $0000.
     lda RoomPtr
     sta Temp00_RoomPtr
@@ -8865,7 +8880,7 @@ EndOfRoomObjects: ; 07:EACA
     ;Prepare to increment to enemy/door data.
     lda #$01
 
-EnemyLoop: ; 07:EAD4
+DrawRoomEntities: ; 07:EAD4
     ;Add A to pointer at $0000.
     jsr AddToPtr00
     ;Get first byte of enemy/door data.
@@ -8903,73 +8918,105 @@ EndOfRoom: ; 07:EAF4
 
 LoadEnemy: ; 07:EB06
     jsr GetEnemyData                ;($EB0C)Get enemy data from room data.
-    jmp EnemyLoop                   ;($EAD4)Do next room object.
+    jmp DrawRoomEntities                   ;($EAD4)Do next room object.
 
 GetEnemyData: ; 07:EB0C
-    lda (Temp00_RoomPtr),y                     ;Get 1st byte again.
-    and #$F0                        ;Get object slot that enemy will occupy.
-    tax                             ;
-    jsr IsSlotTaken                 ;($EB7A)Check if object slot is already in use.
-    bne Lx226                          ;Exit if object slot taken.
-        iny                             ;
-        lda (Temp00_RoomPtr),y                     ;Get enemy type.
-        jsr GetEnemyType                ;($EB28)Load data about enemy.
-        ldy #$02                        ;
-        lda (Temp00_RoomPtr),y                     ;Get enemy initial position(%yyyyxxxx).
-        jsr LEB4D
+    ;Get 1st byte again.
+    ;Get object slot that enemy will occupy.
+    lda (Temp00_RoomPtr),y                     
+    and #$F0
+    tax
+    ;($EB7A)Check if object slot is already in use.
+    jsr IsSlotTaken
+    ;Exit if object slot taken.
+    bne @exit
+        iny
+        ;Get enemy type.
+        ;($EB28)Load data about enemy.
+        lda (Temp00_RoomPtr),y
+        jsr SetEnemyType
+        ;Get enemy initial position(%yyyyxxxx).
+        ldy #$02
+        lda (Temp00_RoomPtr),y
+        jsr SetEnemyPosition
         pha
-    Lx225: ; 07:EB24
+    @minibossExit: ; 07:EB24
         pla
-Lx226: ; 07:EB25
+@exit: ; 07:EB25
     ;Number of bytes to add to ptr to find next room item.
     lda #$03
     rts
 
-GetEnemyType: ; 07:EB28
-    pha                             ;Store enemy type.
-    and #$C0                        ;If MSB is set, the "tough" version of the enemy
-    sta Ens.0.specialAttribs,x          ;is to be loaded(double health, except rippers).
-    asl                             ;
-    bpl Lx228                          ;If bit 6 is set, the enemy is either Kraid or Ridley.
-        lda InArea                      ;Load current area Samus is in(to check if Kraid or-->
-        and #$06                        ;Ridley is alive or dead).
-        lsr                             ;Use InArea to find status of Kraid/Ridley statue.
-        tay                             ;
-        lda KraidStatueStatus-1,y       ;Load status of Kraid/Ridley statue.
-        beq Lx227                           ;Branch if Kraid or Ridley needs to be loaded.
-            pla                             ;
-            pla                             ;Mini boss is dead so pull enemy info and last address off-->
-            jmp Lx225                          ;stack so next enemy/door item can be loaded.
-        Lx227: ; 07:EB41
-        lda #$01                        ;Samus is in Kraid or Ridley's room and the-->
-        sta KraidRidleyPresent          ;mini boss is alive and needs to be loaded.
-    Lx228: ; 07:EB46
-    pla                             ;Restore enemy type data.
-    and #$3F                        ;Keep 6 lower bits to use as index for enemy data tables.
-    sta EnsExtra.0.type,x               ;Store index byte.
+SetEnemyType: ; 07:EB28
+    ;Store enemy type.
+    pha
+    ;If MSB is set, the "tough" version of the enemy is to be loaded.
+    ;(double health, except rippers)
+    and #$C0
+    sta Ens.0.specialAttribs,x
+    asl
+    ;If bit 6 is set, the enemy is either Kraid or Ridley.
+    bpl @endIf_A
+        ;Load current area Samus is in(to check if Kraid or Ridley is alive or dead).
+        lda InArea
+        and #$06
+        ;Use InArea to find status of Kraid/Ridley statue.
+        lsr
+        tay
+        ;Load status of Kraid/Ridley statue.
+        lda KraidStatueStatus-1,y
+        ;Branch if Kraid or Ridley needs to be loaded.
+        beq @endIf_B
+            ;Mini boss is dead so pull enemy info and last address off stack-->
+            ;so next enemy/door item can be loaded.
+            pla
+            pla
+            jmp GetEnemyData@minibossExit
+        @endIf_B: ; 07:EB41
+        ;Samus is in Kraid or Ridley's room and the mini boss is alive and needs to be loaded.
+        lda #$01
+        sta KraidRidleyPresent
+    @endIf_A: ; 07:EB46
+    ;Restore enemy type data.
+    pla
+    ;Keep 6 lower bits to use as index for enemy data tables.
+    and #$3F
+    sta EnsExtra.0.type,x
     rts
 
-LEB4D: ; 07:EB4D
-    tay                             ;Save enemy position data in Y.
-    and #$F0                        ;Extract Enemy y position.
-    ora #$08                        ;Add 8 pixels to y position so enemy is always on screen.
-    sta Ens.0.y,x                ;Store enemy y position.
-    tya                             ;Restore enemy position data.
-    jsr Amul16                      ;*16 to extract enemy x position.
-    ora #$0C                        ;Add 12 pixels to x position so enemy is always on screen.
-    sta Ens.0.x,x                ;Store enemy x position.
-    lda #enemyStatus_Resting        ;
-    sta EnsExtra.0.status,x                  ;Indicate object slot is taken.
+SetEnemyPosition: ; 07:EB4D
+    ;Save enemy position data in Y.
+    tay
+    ;Extract Enemy y position. Add 8 pixels to y position so enemy is always on screen.
+    and #$F0
+    ora #$08
+    ;Store enemy y position.
+    sta Ens.0.y,x
+    ;Restore enemy position data.
+    tya
+    ;*16 to extract enemy x position. Add 12 pixels to x position so enemy is always on screen.
+    jsr Amul16
+    ora #$0C
+    ;Store enemy x position.
+    sta Ens.0.x,x
+    ;Indicate object slot is taken.
+    lda #enemyStatus_Resting
+    sta EnsExtra.0.status,x
+    ; init is hit
     lda #$00
     sta Ens.0.isHit,x
-    jsr GetNameTableAtScrollDir       ;Get name table to place enemy on.
-    sta EnsExtra.0.hi,x               ;Store name table.
-LEB6E: ; 07:EB6E
-    ldy EnsExtra.0.type,x               ;Load A with index to enemy data.
-    asl Ens.0.data05,x                     ;*2
+    ;Init name table to place enemy on.
+    jsr GetNameTableAtScrollDir
+    sta EnsExtra.0.hi,x
+InitEnemy_EB6E: ; 07:EB6E
+    ;Load A with index to enemy data.
+    ldy EnsExtra.0.type,x
+    asl Ens.0.data05,x
     jsr InitEnemyFacingDirectionAxisAndDelay
     jmp InitEnemyForceSpeedTowardsSamusDelayAndHealth
 
+; return zero flag set if slot is taken
+; return zero flag clear if slot is vacant
 IsSlotTaken: ; 07:EB7A
     lda EnsExtra.0.status,x
     beq @RTS
@@ -9029,8 +9076,8 @@ GetNameTableAtScrollDir: ; 07:EB85
 
 LoadDoor: ; 07:EB8C
     jsr SpawnDoorRoutine
-GotoEnemyLoop: ; 07:EB8F
-    jmp EnemyLoop    ; do next room object
+GotoDrawRoomEntities: ; 07:EB8F
+    jmp DrawRoomEntities    ; do next room object
 
 SpawnDoorRoutine: ; 07:EB92
     ; get DoorSlots index
@@ -9134,7 +9181,7 @@ DoorSlots: ; 07:EC00
 
 LoadElevator: ; 07:EC04
     jsr SpawnElevatorRoutine
-    bne GotoEnemyLoop           ; branch always
+    bne GotoDrawRoomEntities           ; branch always
 
 SpawnElevatorRoutine: ; 07:EC09
     ; exit if elevator already present
@@ -9192,8 +9239,8 @@ LoadStatues: ; 07:EC2F
     ; set status to #$01 (first bg tile update batch)
     lda #$01
     sta Statue.status
-@GotoEnemyLoop: ; 07:EC54
-    jmp EnemyLoop   ; do next room object
+@GotoDrawRoomEntities: ; 07:EC54
+    jmp DrawRoomEntities   ; do next room object
 
 
 LoadPipeBugHole: ; 07:EC57
@@ -9235,7 +9282,7 @@ LoadPipeBugHole: ; 07:EC57
     sta PipeBugHoles.0.hi,x
 @exit: ; 07:EC8F
     lda #$03
-    bne LoadStatues@GotoEnemyLoop ; branch always
+    bne LoadStatues@GotoDrawRoomEntities ; branch always
 
 OnNameTable0: ; 07:EC93
     ;If currently on name table 0, return #$01. Else return #$00.
@@ -11766,7 +11813,7 @@ SpawnEnProjectile: ; 07:F870
 
     ; a is #$00 here
     sta Ens.0.isHit,y
-    jsr SpawnEnProjectile_F92C
+    jsr SpawnEnProjectile_InitRadiusAndEnData05Bit2
     ; rotate horizontal facing dir flag into carry
     lda Ens.0.data05,x
     lsr
@@ -11881,10 +11928,12 @@ SpawnEnProjectileSpeedX: ; 07:F92A
     .byte $02
     .byte $FE
 
-SpawnEnProjectile_F92C: ; 07:F92C
+SpawnEnProjectile_InitRadiusAndEnData05Bit2: ; 07:F92C
+    ; set radius to 2
     lda #$02
     sta EnsExtra.0.radiusY,y
     sta EnsExtra.0.radiusX,y
+    ; set vertical facing dir to up
     ora Ens.0.data05,y
     sta Ens.0.data05,y
     rts
@@ -12228,7 +12277,7 @@ UpdatePipeBugHole: ; 07:FAFF
     bne InitEnemyFacingDirectionAxisAndDelay@RTS
     ; set pipe bug type
     lda PipeBugHoles.0.status,y
-    jsr GetEnemyType
+    jsr SetEnemyType
     ; set pipe bug position
     ldy PageIndex
     lda PipeBugHoles.0.y,y

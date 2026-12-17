@@ -128,7 +128,7 @@ SwooperChangeEnemyType_{AREA}:
     pha
     ; initialize new enemy type's properties
     ; this triggers a swoop downwards, either straight down or towards samus
-    jsr CommonJump_0E
+    jsr CommonJump_InitEnemy_EB6E
     ; restore current health
     pla
     sta Ens.0.health,x
